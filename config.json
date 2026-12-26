@@ -1,0 +1,36 @@
+{
+  "target": 0.7,
+  "min": 1,
+  "delay": 1,
+  "hours": 720,
+  "storage": 2,
+  "transfer": 5,
+  "saas": 150,
+  "paas": {
+    "price": 6,
+    "capacity": 150
+  },
+  "iaas": [
+    {
+      "name": "Small",
+      "price": 4,
+      "capacity": 100
+    },
+    {
+      "name": "Medium",
+      "price": 8,
+      "capacity": 200
+    },
+    {
+      "name": "Large",
+      "price": 16,
+      "capacity": 400
+    }
+  ],
+  "discount": 0.4,
+  "onPrem": 9666.666666666668,
+  "onPremCapacity": 400,
+  "onPremPurchase": 240000,
+  "onPremMonths": 36,
+  "onPremUpkeep": 3000
+}
