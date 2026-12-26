@@ -24,7 +24,7 @@ Concurrent requests may saturate the single web process or database connections 
 ## Setup and API
 Run python server.py and open http://localhost:8000. Python 3.12 is recommended. Local SQLite needs no packages. For Postgres install requirements.txt and set DATABASE_URL. PORT defaults to 8000. See .env.example for variable names. Environment files are not loaded automatically.
 
-GET /health checks database connectivity. GET /config returns rates. POST /api/estimate accepts a scenario and returns recommendations, cost breakdown, hourly simulation, fixed instances, waste, savings and breach hours. POST /scenario saves a scenario. GET /scenario/{id} returns saved JSON to API clients and the planner to browsers. GET /rules opens the decision page.
+GET /health checks database connectivity and returns status, service, roll_no, problem (2), and commit. Set ROLL_NO in Render to your actual roll number. Render supplies RENDER_GIT_COMMIT automatically. For local runs, Git supplies the commit. GET /config returns rates. POST /api/estimate accepts a scenario and returns recommendations, cost breakdown, hourly simulation, fixed instances, waste, savings and breach hours. POST /scenario saves a scenario. GET /scenario/{id} returns saved JSON to API clients and the planner to browsers. GET /rules opens the decision page.
 
 Example scenario fields are workload (web, business, collaboration), sensitivity (low, medium, high), control (managed, balanced, full), location (flexible, campus, shared, community), users, storage, transfer and traffic (24 numbers).
 

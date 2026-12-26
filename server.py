@@ -1,4 +1,4 @@
-import json, os, sqlite3, uuid
+import json, os, sqlite3, uuid, subprocess
 from pathlib import Path
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -54,6 +54,16 @@ def estimate(d):
     rate=vm["price"] if service=="IaaS" else c["paas"]["price"]
     return {"service":service,"deployment":deployment,"costs":[{"model":n,"compute":a,"storage":b,"transfer":z,"total":a+b+z} for n,a,b,z in entries],"simulation":rows,"fixed_instances":fixed,"waste_percent":100*(fixed*24-used)/(fixed*24),"monthly_scaling_savings":(fixed*24-used)*c["hours"]/24*rate,"sla_breach_hours":[i for i,r in enumerate(rows) if r["sla_breach"]],"iaas_size":vm["name"]}
 
+def deployment_commit():
+    sha = os.getenv("RENDER_GIT_COMMIT") or os.getenv("APP_COMMIT")
+    if not sha:
+        try:
+            sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent, stderr=subprocess.DEVNULL, text=True, timeout=3).strip()
+        except (OSError, subprocess.SubprocessError):
+            sha = "unknown"
+    return sha
+
+
 class Handler(BaseHTTPRequestHandler):
     def send(self, status, body, mime="application/json"):
         b = json.dumps(body).encode() if mime == "application/json" else body
@@ -68,7 +78,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/health":
                 with connect() as db: db.execute("SELECT 1")
-                return self.send(200, {"status":"ok","service":"CloudWise"})
+                return self.send(200, {"status":"ok","service":"CloudWise","roll_no":os.getenv("ROLL_NO",""),"problem":2,"commit":deployment_commit()})
             if path == "/config":
                 return self.send(200,json.loads((ROOT/"config.json").read_text(encoding="utf8")))
             if path.startswith("/scenario/") and "text/html" in self.headers.get("Accept",""):
