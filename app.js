@@ -1,69 +1,120 @@
-const $=id=>document.getElementById(id);
-let cfg, last, saved=[];
-const profiles={campus:[10,8,8,8,10,20,45,90,140,180,200,190,160,180,210,200,160,120,80,55,40,25,18,12],steady:Array(24).fill(70),burst:[15,15,15,15,15,15,20,20,25,25,30,30,40,40,45,50,65,100,180,250,220,150,60,25]};
-const money=n=>"â‚¹"+n.toLocaleString("en-IN",{maximumFractionDigits:2});
-function hours(values){$("hours").replaceChildren();values.forEach((v,i)=>{let l=document.createElement("label");l.textContent=String(i).padStart(2,"0")+":00";let x=document.createElement("input");x.type="number";x.min=0;x.max=1000000;x.value=v;x.required=true;x.addEventListener("input",()=>{$("profile").value="custom"});l.append(x);$("hours").append(l)})}
-function read(){return {workload:$("workload").value,sensitivity:$("sensitivity").value,control:$("control").value,location:$("location").value,users:+$("users").value,storage:+$("storage").value,transfer:+$("transfer").value,traffic:[...$("hours").querySelectorAll("input")].map(x=>+x.value)}}
-function simulate(t,capacity){let current=cfg.min,pending=0,rows=[];for(let h=0;h<24;h++){current=Math.max(cfg.min,current+pending);let need=Math.max(cfg.min,Math.ceil(t[h]/(capacity*cfg.target)));rows.push({n:current,traffic:t[h],util:t[h]/(current*capacity)});pending=need>current?need-current:need-current;}return rows}
-function calculate(d){let peak=Math.max(...d.traffic),storage=d.storage*cfg.storage,transfer=d.transfer*cfg.transfer;
-let vm=cfg.iaas.find(v=>v.capacity*cfg.target>=peak)||cfg.iaas.at(-1);
-let ir=simulate(d.traffic,vm.capacity),pr=simulate(d.traffic,cfg.paas.capacity);
-let sum=r=>r.reduce((a,b)=>a+b.n,0)*cfg.hours/24;
-let ic=sum(ir)*vm.price,pc=sum(pr)*cfg.paas.price;
-let costs=[["IaaS Â· "+vm.name,ic,storage,transfer],["Reserved IaaS",vm.price*cfg.hours*cfg.min*(1-cfg.discount)+ir.reduce((a,b)=>a+Math.max(0,b.n-cfg.min),0)*cfg.hours/24*vm.price,storage,transfer],["PaaS",pc,storage,transfer],["SaaS",d.users*cfg.saas,0,0],["On-premise",cfg.onPrem*Math.max(1,Math.ceil(peak/(cfg.onPremCapacity*cfg.target))),0,0]];
-let service=d.control==="full"?"IaaS":d.control==="managed"&&d.workload==="business"?"SaaS":"PaaS";
-let deployment=d.location==="community"?"Community":d.location==="campus"?"Private":d.location==="shared"?"Hybrid":d.sensitivity==="high"?"Private":d.sensitivity==="medium"?"Hybrid":"Public";
-let reason=(service==="IaaS"?"Full control favors virtual machines.":service==="SaaS"?"Managed business software favors a subscription.":"Managed application hosting balances control and operations.")+" "+(deployment==="Community"?"A shared college consortium favors community deployment.":deployment==="Private"?"Campus placement or high sensitivity favors private deployment.":deployment==="Hybrid"?"Shared placement or medium sensitivity favors hybrid deployment.":"Flexible placement and low sensitivity favor public deployment.");
-return {costs,service,deployment,reason,rows:service==="IaaS"?ir:pr,capacity:service==="IaaS"?vm.capacity:cfg.paas.capacity}}
-function el(tag,cls,txt){let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e}
-function render(){let d=read();last=d;let r=calculate(d);$("rec").textContent=r.service;$("reason").textContent=r.reason;$("deploy").textContent=r.deployment+" deployment";let c=$("costs");c.replaceChildren();let totals=r.costs.map(x=>x[1]+x[2]+x[3]),max=Math.max(...totals,1);r.costs.forEach((x,i)=>{let box=el("div","cost",""),line=el("div","line","");line.append(el("strong","",x[0]),el("strong","",money(totals[i])));let bar=el("div","bar",""),fill=el("i","","");fill.style.width=100*totals[i]/max+"%";bar.append(fill);box.append(line,bar,el("small","muted","Compute "+money(x[1])+" Â· Storage "+money(x[2])+" Â· Transfer "+money(x[3])));c.append(box)});
-let fixed=Math.max(1,Math.ceil(Math.max(...d.traffic)/(r.capacity*cfg.target)));let chart=el("div","chart",""),maxT=Math.max(1,fixed*r.capacity,...d.traffic,...r.rows.map(x=>x.n*r.capacity));r.rows.forEach((x,i)=>{let col=el("div","col","");col.style.height=Math.max(2,100*x.n*r.capacity/maxT)+"%";col.title=i+":00 Â· "+x.traffic+" req/s Â· "+x.n+" instances";let bar=el("i","","");bar.style.height=Math.min(100,100*x.traffic/(x.n*r.capacity))+"%";col.append(bar);chart.append(col)});$("chart").replaceChildren(el("small","muted","Pale bars: provisioned capacity. Teal: traffic. Fixed peak: "+fixed+" instances."),chart,el("div","ticks","00:00                         06:00                         12:00                         18:00                         23:00"));$("stats").textContent="Peak instances: "+Math.max(...r.rows.map(x=>x.n))+" Â· Hours above target: "+r.rows.filter(x=>x.util>cfg.target).length+" Â· Instance-hours: "+r.rows.reduce((a,b)=>a+b.n,0)}
-async function request(url,options){let res=await fetch(url,options),body=await res.json();if(!res.ok)throw Error(body.error||"Request failed");return body}
-function message(s){$("message").textContent=s}
-$("form").onsubmit=e=>{e.preventDefault();render();message("Recommendation updated.")};
-$("profile").onchange=()=>{if(profiles[$("profile").value])hours(profiles[$("profile").value])};
-$("save").onclick=async()=>{try{if(!$("form").reportValidity())return;render();let s=await request("/scenario",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(last)});saved.push(s);$("sid").value=s.id;message("Saved ID: "+s.id);let link=document.createElement("a");link.href="/scenario/"+s.id;link.textContent=" Open shareable scenario";$("message").append(link)}catch(e){message(e.message)}};
-$("load").onclick=async()=>{try{let s=await request("/scenario/"+encodeURIComponent($("sid").value.trim()));for(let k of ["workload","sensitivity","control","location","users","storage","transfer"])$(k).value=s.data[k];$("profile").value="custom";hours(s.data.traffic);saved.push(s);render();message("Scenario loaded.")}catch(e){message(e.message)}};
-$("compare").onclick=()=>{
-  const box=$("comparison");box.replaceChildren();
-  if(saved.length<2){message("Save or load two scenarios first.");return}
-  const pair=saved.slice(-2),table=document.createElement("table");
-  const head=table.insertRow();for(const text of ["Metric",...pair.map(s=>s.id.slice(0,8))]){let th=document.createElement("th");th.textContent=text;head.append(th)}
-  const results=pair.map(s=>calculate(s.data));
-  const lines=[["Service",...results.map(r=>r.service)],["Deployment",...results.map(r=>r.deployment)],...results[0].costs.map((c,i)=>[c[0],...results.map(r=>money(r.costs[i][1]+r.costs[i][2]+r.costs[i][3]))])];
-  for(const line of lines){const row=table.insertRow();for(const v of line){const cell=row.insertCell();cell.textContent=v}}
-  box.append(table);
+const $ = id => document.getElementById(id);
+const fields = ["workload","sensitivity","control","location","users","storage","transfer","simulation_model"];
+const profiles = {
+  campus:[10,8,8,8,10,20,45,90,140,180,200,190,160,180,210,200,160,120,80,55,40,25,18,12],
+  steady:Array(24).fill(70),
+  burst:[15,15,15,15,15,15,20,20,25,25,30,30,40,40,45,50,65,100,180,250,220,150,60,25]
 };
-function page(r){$("workspace").hidden=r;$("rulepage").hidden=!r;history.pushState({}, "",r?"/rules":"/")}
-$("rules").onclick=()=>page(true);$("planner").onclick=$("back").onclick=()=>page(false);window.onpopstate=()=>showPage();
-function showPage(){$("workspace").hidden=location.pathname==="/rules";$("rulepage").hidden=location.pathname!=="/rules"}
-async function start(){try{cfg=await request("/config");hours(profiles.campus);render();if(location.pathname.startsWith("/scenario/")){let id=location.pathname.split("/").pop();$("sid").value=id;$("load").click()}$("ruletext").textContent="Service model: full control selects IaaS. Managed business workloads select SaaS. All other combinations select PaaS. Deployment: campus-only selects private, shared selects hybrid. With flexible location, high sensitivity selects private, medium selects hybrid, and low selects public. A shared college consortium selects community deployment. Location takes priority. Costs use the fictional rate card in config.json. Hourly scaling targets 70% capacity with at least one instance. Changes calculated in one hour apply in the next hour. The monthly estimate repeats the 24-hour profile 30 times. Reserved IaaS charges the minimum reserved capacity for 720 hours at 40% off; additional instances are excluded from this base reservation estimate. SaaS assumes unlimited capacity. On-premise capacity is rounded up to whole servers." ;showPage()}catch(e){$("reason").textContent="Unable to load configuration: "+e.message}}start();
-
-$("print").onclick=()=>{if($("form").reportValidity()){render();window.print()}};
-
-const renderPlanner=render;
-render=function(){
-  renderPlanner();
-  const d=read(), peak=Math.max(...d.traffic);
-  const vm=cfg.iaas.find(v=>v.capacity*cfg.target>=peak)||cfg.iaas.at(-1);
-  const rows=simulate(d.traffic,vm.capacity);
-  const candidates=[0,...new Set(rows.map(r=>r.n))];
-  const options=candidates.map(k=>({k,cost:k*cfg.hours*vm.price*(1-cfg.discount)+rows.reduce((a,r)=>a+Math.max(0,r.n-k),0)*cfg.hours/24*vm.price}));
-  const best=options.reduce((a,b)=>a.cost<b.cost?a:b);
-  const servers=Math.max(1,Math.ceil(peak/(cfg.onPremCapacity*cfg.target)));
-  const cloud=best.cost+d.storage*cfg.storage+d.transfer*cfg.transfer;
-  const upfront=cfg.onPremPurchase*servers, upkeep=cfg.onPremUpkeep*servers;
-  const crossing=cloud>upkeep?Math.ceil(upfront/(cloud-upkeep)):null;
-  const box=$("insights");box.replaceChildren();
-  box.append(el("p","","Cheapest mixed IaaS plan: reserve "+best.k+" "+vm.name+" VM(s), use on-demand for remaining peaks. Monthly compute "+money(best.cost)+"."));
-  box.append(el("p","","On-premise break-even versus mixed IaaS: "+(crossing?"month "+crossing:"no break-even at this workload")+"."));
-  const chart=el("div","","");
-  for(const month of [1,12,24,36]){
-    const cloudTotal=cloud*month, localTotal=upfront+upkeep*month, max=Math.max(cloudTotal,localTotal,1);
-    chart.append(el("small","muted","Month "+month+" · Cloud "+money(cloudTotal)+" · On-prem "+money(localTotal)));
-    for(const [v,color] of [[cloudTotal,"#17857d"],[localTotal,"#64758a"]]){
-      const track=el("div","bar",""),fill=el("i","","");fill.style.width=100*v/max+"%";fill.style.background=color;track.append(fill);chart.append(track);
-    }
+const money = n => "₹" + Number(n).toLocaleString("en-IN",{maximumFractionDigits:2});
+function el(tag, text = "", cls = "") {
+  const e=document.createElement(tag); e.textContent=text; if(cls)e.className=cls; return e;
+}
+function status(id,text,error=false) {
+  $(id).textContent=text; $(id).classList.toggle("error",error);
+}
+async function api(path,body) {
+  const options={headers:{Accept:"application/json"}};
+  if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify(body);}
+  const response=await fetch(path,options), data=await response.json();
+  if(!response.ok)throw Error(data.error||"Request failed."); return data;
+}
+function hours(values) {
+  $("hours").replaceChildren();
+  values.forEach((v,i)=>{
+    const label=el("label",String(i).padStart(2,"0")+":00"), input=document.createElement("input");
+    Object.assign(input,{type:"number",min:"0",max:"1000000",step:"any",required:true,value:v});
+    input.oninput=()=>{$("profile").value="custom"}; label.append(input); $("hours").append(label);
+  });
+}
+function readForm(){
+  const data={}; fields.forEach(k=>{data[k]=["users","storage","transfer"].includes(k)?Number($(k).value):$(k).value});
+  data.traffic=[...$("hours").querySelectorAll("input")].map(x=>Number(x.value)); return data;
+}
+function fill(data){
+  fields.forEach(k=>{if(data[k]!==undefined)$(k).value=data[k]});
+  $("profile").value="custom"; hours(data.traffic);
+}
+function chart(s){
+  const root=$("chart");root.replaceChildren();
+  const max=Math.max(1,s.fixed_instances,...s.rows.map(r=>Math.max(r.instances,r.required)));
+  const plot=el("div","","plot"), fixed=el("div","","fixed-line");
+  fixed.style.bottom=100*s.fixed_instances/max+"%";plot.append(fixed);
+  s.rows.forEach(r=>{
+    const col=el("div","","chart-col");col.title=String(r.hour).padStart(2,"0")+":00 · active "+r.instances+" · required "+r.required;
+    for(const [v,cls] of [[r.instances,"active-bar"],[r.required,"needed-bar"]]){
+      const bar=el("i","",cls);bar.style.height=100*v/max+"%";col.append(bar);
+    }plot.append(col);
+  });
+  root.append(plot,el("div","00:00              06:00              12:00              18:00              23:00","ticks"));
+}
+function show(r){
+  $("service").textContent=r.service+" recommended";$("reason").textContent=r.reason;$("deployment").textContent=r.deployment+" deployment";
+  $("costs").replaceChildren();r.costs.forEach(c=>{
+    const row=el("tr");[c.model,money(c.compute),money(c.storage),money(c.transfer),money(c.total)].forEach(v=>row.append(el("td",v)));$("costs").append(row);
+  });
+  const s=r.simulation;$("sim-label").textContent=s.model+" · "+s.capacity+" req/s";chart(s);
+  $("metrics").replaceChildren();
+  for(const [label,value] of [["Fixed peak",s.fixed_instances+" instances"],["Fixed capacity waste",s.fixed_waste_percent.toFixed(1)+"%"],
+      ["Monthly scaling savings",money(s.monthly_scaling_savings)],["Instance-hours / day",s.instance_hours]]){
+    const item=el("div","","metric");item.append(el("small",label),el("strong",value));$("metrics").append(item);
   }
-  box.append(chart);
+  $("breaches").textContent=s.sla_breach_hours.length?"SLA breach hours: "+s.sla_breach_hours.map(h=>String(h).padStart(2,"0")+":00").join(", "):"No SLA breaches in this simulation.";
+  const m=r.mixed_plan, box=$("insights");box.replaceChildren(
+    el("p","Lowest mixed IaaS compute cost: reserve "+m.reserved_instances+" "+r.iaas_size+" VM(s) and use on-demand capacity for peaks."),
+    el("p","Mixed monthly total: "+money(m.monthly_total),"highlight"),
+    el("p","On-premise break-even: "+(m.break_even_month?"month "+m.break_even_month:"no break-even at this workload")+"."));
+  const plot=el("div","","break-chart");
+  for(const month of [1,12,24,36]){
+    const cloud=m.monthly_total*month, local=m.on_prem_upfront+m.on_prem_upkeep*month, max=Math.max(cloud,local,1);
+    plot.append(el("small","Month "+month+" · Cloud "+money(cloud)+" · On-prem "+money(local)));
+    for(const [v,cls] of [[cloud,"cloud-fill"],[local,"local-fill"]]){
+      const track=el("div","","track"),fill=el("i","",cls);fill.style.width=100*v/max+"%";track.append(fill);plot.append(track);
+    }
+  }box.append(plot);
+}
+let current, revision=0;
+async function calculate(){
+  if(!$("workload-form").reportValidity())return false;
+  const data=readForm(), id=++revision;
+  try{const result=await api("/api/estimate",data);if(id!==revision)return false;
+    current=data;show(result);status("form-status","Estimate updated.");return true;
+  }catch(e){status("form-status",e.message,true);return false;}
+}
+async function load(id){if(!id.trim())throw Error("Enter a scenario ID.");return api("/scenario/"+encodeURIComponent(id.trim()));}
+$("workload-form").onsubmit=e=>{e.preventDefault();calculate()};
+$("profile").onchange=()=>{if(profiles[$("profile").value])hours(profiles[$("profile").value])};
+$("save").onclick=async()=>{
+  if(!await calculate())return;
+  try{const s=await api("/scenario",current);$("sid").value=s.id;
+    if(!$("compare-a").value)$("compare-a").value=s.id;else $("compare-b").value=s.id;
+    status("save-status","Saved "+s.id+" ");const link=el("a","Open shareable link");link.href="/scenario/"+s.id;$("save-status").append(link);
+  }catch(e){status("save-status",e.message,true)}
 };
+$("load").onclick=async()=>{try{const s=await load($("sid").value);fill(s.data);await calculate();status("save-status","Scenario loaded.");}catch(e){status("save-status",e.message,true)}};
+$("compare").onclick=async()=>{try{
+  const [a,b]=await Promise.all([load($("compare-a").value),load($("compare-b").value)]);
+  const [x,y]=await Promise.all([api("/api/estimate",a.data),api("/api/estimate",b.data)]);
+  const rows=[["Metric",a.id.slice(0,8),b.id.slice(0,8)],["Service",x.service,y.service],["Deployment",x.deployment,y.deployment],
+    ...x.costs.map((c,i)=>[c.model,money(c.total),money(y.costs[i].total)])];
+  const table=el("table");rows.forEach(values=>{const row=el("tr");values.forEach(v=>row.append(el("td",v)));table.append(row)});
+  $("comparison").replaceChildren(table);status("save-status","Comparison ready.");
+}catch(e){status("save-status",e.message,true)}};
+$("print").onclick=async()=>{if(await calculate())window.print()};
+async function start(){
+  if(location.pathname==="/rules"){
+    $("planner-page").hidden=true;$("rules-page").hidden=false;
+    const c=await api("/config");
+    const rules=[["Service models","Full OS control selects IaaS. Managed business software selects SaaS. Other workloads select PaaS."],
+      ["Deployment","Campus-only selects private, campus and cloud selects hybrid, and a college consortium selects community. With flexible placement, high sensitivity selects private, medium selects hybrid and low selects public."],
+      ["Scaling","Required instances = ceiling(traffic / (capacity × target)). Target "+c.target*100+"%, minimum "+c.min+", scale-up delay "+c.delay+" hour."],
+      ["Pricing","A month has "+c.hours+" hours. The daily profile repeats 30 times. Reserved instances are charged for the full month and extra instances use on-demand pricing."],
+      ["Assumptions","SaaS includes storage and transfer. On-premise costs include amortisation and upkeep. An SLA breach occurs when traffic exceeds active capacity. Fixed waste is unused fixed capacity as a share of fixed provisioned capacity."]];
+    rules.forEach(([title,text])=>{const block=el("div","","rule");block.append(el("h2",title),el("p",text));$("rules-content").append(block)});return;
+  }
+  hours(profiles.campus);
+  if(location.pathname.startsWith("/scenario/")){
+    try{const s=await load(location.pathname.split("/").pop());fill(s.data);$("sid").value=s.id;}catch(e){status("save-status",e.message,true)}
+  }
+  await calculate();
+}
+start().catch(e=>status("form-status",e.message,true));

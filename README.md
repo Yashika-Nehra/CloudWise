@@ -1,49 +1,63 @@
 # CloudWise
 
-## Project overview
-Name: [Your name]  
-Roll number: [Your roll number]  
-Problem 2: CloudWise
+CloudWise is a cloud service-model and cost advisor built for the ABES Cloud Hackathon. It recommends a service and deployment model, compares monthly costs, and simulates elastic capacity using a fictional rate card.
 
-Recommend cloud models, compare costs and simulate elastic scaling.
+## Features
 
-## System parameters
-All values are in config.json. Target utilisation 70%, minimum 1 instance, scale-up delay 1 hour, 720 hours per month. IaaS Small 100 req/s at ₹4/hour, Medium 200 at ₹8/hour, Large 400 at ₹16/hour. Reserved IaaS is 40% off for 720 hours. PaaS is 150 req/s at ₹6/hour. SaaS is ₹150/user/month. On-premise costs ₹240,000 over 36 months plus ₹3,000 monthly upkeep per 400 req/s server. Storage costs ₹2/GB-month and transfer out ₹5/GB.
+- Workload inputs and explainable IaaS, PaaS and SaaS recommendations
+- Public, private, hybrid and community deployment recommendations
+- Monthly compute, storage and transfer comparisons
+- 24-hour scaling chart with a one-hour scale-up delay, fixed-capacity waste, savings and SLA breach hours
+- Persistent, shareable scenarios and side-by-side comparisons
+- Mixed reserved/on-demand pricing, break-even analysis and printable reports
 
-## Technical architecture
-![Architecture](architecture.png)
+## Rate card
 
-The browser runs HTML, CSS and JavaScript served by the Python backend on Render. Render is PaaS, managing application hosting and instance operation. Neon provides managed Postgres for durable scenario storage, accessed as a managed database service. GitHub hosts source code. The API is stateless across requests and shares the database. Local development uses SQLite.
+All parameters are in [config.json](config.json). The target utilisation is 70%, the minimum is one instance, and a month is 720 hours.
 
-## Proof of zero cost
-Proposed free services are Render Free, Neon Free and GitHub Free. Confirm your actual usage before submitting. [Confirm truthfully that no card was entered and no paid plan started.]
+| Option | Price | Capacity |
+|---|---|---|
+| IaaS Small | ₹4/hour | 100 req/s |
+| IaaS Medium | ₹8/hour | 200 req/s |
+| IaaS Large | ₹16/hour | 400 req/s |
+| Reserved IaaS | 40% off, 720-hour commitment | Same as selected VM |
+| PaaS | ₹6/hour | 150 req/s |
+| SaaS | ₹150/user/month | Unlimited |
+| On-premise | ₹240,000 amortised over 36 months + ₹3,000/month | 400 req/s |
 
-## Scaling to 800 users
-Concurrent requests may saturate the single web process or database connections first, depending on request mix. Measure response latency and database connection usage under load. Add application instances behind a load balancer and use a bounded database connection pool. Shared Postgres keeps saved scenarios available across instances. Free plans have limits, and production scaling may require a different approved capacity arrangement.
+Storage is ₹2/GB-month and outbound transfer is ₹5/GB. Prices are simulated and no real cloud charges are calculated.
 
-## Setup and API
-Run python server.py and open http://localhost:8000. Python 3.12 is recommended. Local SQLite needs no packages. For Postgres install requirements.txt and set DATABASE_URL. PORT defaults to 8000. See .env.example for variable names. Environment files are not loaded automatically.
+## Architecture
 
-GET /health checks database connectivity and returns status, service, roll_no, problem (2), and commit. Set ROLL_NO in Render to your actual roll number. Render supplies RENDER_GIT_COMMIT automatically. For local runs, Git supplies the commit. GET /config returns rates. POST /api/estimate accepts a scenario and returns recommendations, cost breakdown, hourly simulation, fixed instances, waste, savings and breach hours. POST /scenario saves a scenario. GET /scenario/{id} returns saved JSON to API clients and the planner to browsers. GET /rules opens the decision page.
+![CloudWise architecture](architecture.png)
 
-Example scenario fields are workload (web, business, collaboration), sensitivity (low, medium, high), control (managed, balanced, full), location (flexible, campus, shared, community), users, storage, transfer and traffic (24 numbers).
+The browser loads the HTML, CSS and JavaScript from the Python web service. Render provides application hosting (PaaS). Neon provides managed PostgreSQL for saved scenarios. The API is stateless and uses the shared database for persistence. Local development uses SQLite.
 
-Scaling uses ceil(traffic / (capacity × target)) with minimum one. Decisions apply in the next hour. Monthly estimates repeat the day 30 times. Reserved IaaS covers the minimum instance; extra instance-hours use on-demand rates. SaaS assumes the subscription includes storage and transfer.
+## Calculation model
 
-## Important links
-Live demo: [URL]  
-Health: [URL]/health  
-GitHub: [URL]  
-Demo video: [URL]
+Required instances are `max(1, ceil(traffic / (capacity × 0.7)))`. A scale-up decision becomes active in the next hour. An SLA breach is recorded when demand exceeds active capacity. The daily profile is repeated 30 times for monthly estimates.
 
-## Declaration
-[Review the project and complete the individual-work declaration truthfully.] OpenAI Codex assisted with implementation and documentation. Update this statement to reflect your actual use.
+Fixed-capacity waste is unused fixed provisioned capacity divided by total fixed capacity. Scaling savings compare fixed peak instance-hours with active instance-hours. The mixed plan evaluates reservation counts at demand breakpoints. On-premise break-even compares cumulative purchase and upkeep costs with the mixed cloud estimate.
 
-## Deployment
-Create a free Neon project. Set DATABASE_URL on a free Render web service connected to your GitHub repository. Build with pip install -r requirements.txt and start with python server.py. The included render.yaml describes the service. Never commit the database URL. Stop if a card or paid plan is requested. Render local disk is ephemeral, so use Postgres for persistence.
+SaaS is assumed to include storage and transfer. On-premise storage and networking are assumed included in upkeep. The simulation starts with one instance at hour zero.
 
-## Viva preparation
-Explain resource pooling, elasticity, measured service, service models, deployment models, the scaling delay, cost calculations and stateless requests. Demonstrate saving and loading a scenario.
+## API
 
-## Additional features
-The planner compares reserved and on-demand IaaS mixes at each instance-count breakpoint and displays the lowest compute cost. A cumulative cost chart estimates the on-premise break-even month. Use Print report / Save PDF to export the current result through the browser.
+| Method | Endpoint | Result |
+|---|---|---|
+| GET | `/health` | Status, roll number, problem number and deployed commit |
+| GET | `/config` | Rate card |
+| POST | `/api/estimate` | Recommendation, costs, simulation and mixed plan |
+| POST | `/scenario` | Saves a workload and returns its ID |
+| GET | `/scenario/{id}` | Saved workload as JSON for API clients |
+| GET | `/rules` | Decision guide |
+
+Estimate and scenario requests accept `workload`, `sensitivity`, `control`, `location`, `users`, `storage`, `transfer`, `simulation_model` and a 24-value `traffic` array. Valid choices are documented in [engine.py](engine.py).
+
+## Development
+
+Run `python server.py` and open `http://localhost:8000`. Run `python -m unittest -v` to execute the calculation and HTTP tests. Cloud deployment details are in [DEPLOYMENT.md](DEPLOYMENT.md).
+
+## AI assistance
+
+OpenAI Codex assisted with implementation, testing and documentation. The project uses the fictional academic rate card and is intended for educational simulation.

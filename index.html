@@ -1,1 +1,52 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudWise · Cloud planner</title><link rel="stylesheet" href="/style.css"></head><body><header><div class="brand"><span class="logo">✦</span> CloudWise <small>ABES CLOUD LAB</small></div><nav><button id="planner">Planner</button><button id="rules">How we decide</button></nav></header><main><section id="workspace"><div class="eyebrow">CLOUD ECONOMICS / WORKSPACE</div><h1>Cloud cost planner</h1><p class="lead">Choose a service model, estimate monthly spending, and explore scaling.</p><div class="layout"><section class="panel"><h2>Workload inputs</h2><form id="form"><label>Workload<select id="workload"><option value="web">Web application</option><option value="business">Business software</option><option value="collaboration">Collaboration</option></select></label><label>Data sensitivity<select id="sensitivity"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><label>Infrastructure control<select id="control"><option value="managed">Prefer managed</option><option value="balanced">Balanced</option><option value="full">Full control</option></select></label><label>Data location<select id="location"><option value="flexible">Flexible</option><option value="campus">Campus only</option><option value="shared">Campus + cloud</option><option value="community">Shared college consortium</option></select></label><label>Users<input id="users" type="number" min="1" max="1000000" value="50" required></label><label>Storage (GB/month)<input id="storage" type="number" min="0" max="1000000" value="100" required></label><label>Transfer out (GB/month)<input id="transfer" type="number" min="0" max="1000000" value="50" required></label><h3>24-hour traffic</h3><label>Traffic profile<select id="profile"><option value="campus">Campus day</option><option value="steady">Steady</option><option value="burst">Evening burst</option><option value="custom">Custom</option></select></label><details><summary>Edit hourly requests per second</summary><div id="hours" class="hours"></div></details><button class="primary" type="submit">Calculate recommendation →</button></form></section><section id="results"><div class="panel"><div class="eyebrow">RECOMMENDATION</div><h2 id="rec">—</h2><p id="reason"></p><div id="deploy" class="tag"></div></div><div class="panel"><h2>Monthly cost comparison</h2><p class="muted">Fictional ABES Cloud rates · 720 hours</p><div id="costs"></div></div><div class="panel"><h2>Autoscaling simulation</h2><p class="muted">24 hours · 70% target · one-hour scale-up delay</p><div id="chart"></div><div id="stats"></div></div><div class="panel"><h2>Cost planning insights</h2><div id="insights"></div></div><div class="panel"><h2>Saved scenarios</h2><button id="print">Print report / Save PDF</button> <button id="save" class="primary">Save current scenario</button><p id="message" role="status"></p><label>Scenario ID<input id="sid" placeholder="Paste a saved ID"></label><button id="load">Load scenario</button><button id="compare">Compare last two</button><div id="comparison"></div></div></section></div></section><section id="rulepage" class="panel" hidden><h1>How we decide</h1><div id="ruletext"></div><button id="back">Back to planner</button></section></main><footer>CloudWise · Fundamental Cloud Computing · ABES Cloud fictional pricing</footer><script src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudWise | Cloud cost planner</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/"><span class="brand-icon">CW</span><span>CloudWise <small>ABES Cloud Lab</small></span></a>
+<nav aria-label="Main navigation"><a href="/">Planner</a><a href="/rules">How we decide</a></nav></header>
+<main>
+<section id="planner-page">
+<div class="intro"><span class="eyebrow">Cloud economics workspace</span><h1>Cloud cost planner</h1>
+<p>Compare service models, estimate monthly costs and explore elastic scaling with the ABES Cloud rate card.</p></div>
+<div class="layout">
+<aside class="panel inputs"><h2>Workload inputs</h2>
+<form id="workload-form">
+<label>Workload<select id="workload"><option value="web">Web application</option><option value="business">Business software</option><option value="collaboration">Collaboration</option></select></label>
+<label>Data sensitivity<select id="sensitivity"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+<label>Infrastructure control<select id="control"><option value="managed">Prefer managed</option><option value="balanced" selected>Balanced</option><option value="full">OS-level control</option></select></label>
+<label>Data placement<select id="location"><option value="flexible">Flexible</option><option value="campus">Campus only</option><option value="shared">Campus and cloud</option><option value="community">College consortium</option></select></label>
+<div class="two"><label>Users<input id="users" type="number" min="1" max="1000000" value="50" required></label>
+<label>Storage (GB)<input id="storage" type="number" min="0" max="1000000" step="any" value="100" required></label></div>
+<label>Monthly transfer (GB)<input id="transfer" type="number" min="0" max="1000000" step="any" value="50" required></label>
+<hr><h3>24-hour traffic</h3>
+<label>Traffic template<select id="profile"><option value="campus">College day</option><option value="steady">Steady traffic</option><option value="burst">Evening burst</option><option value="custom">Custom</option></select></label>
+<details><summary>Edit hourly requests per second</summary><div id="hours" class="hours"></div></details>
+<label>Simulate<select id="simulation_model"><option value="PaaS">PaaS instances</option><option value="IaaS">IaaS VMs</option></select></label>
+<button class="primary" type="submit">Calculate estimate</button>
+</form><p id="form-status" role="status" class="status"></p></aside>
+<section id="results" aria-label="Estimate results">
+<div class="panel recommendation"><span class="eyebrow">Recommendation</span><h2 id="service">Calculating...</h2><p id="reason"></p><span id="deployment" class="pill"></span></div>
+<div class="panel"><h2>Monthly cost comparison</h2><p class="muted">Fictional ABES Cloud prices · 720 hours</p>
+<div class="table-wrap"><table><thead><tr><th>Model</th><th>Compute</th><th>Storage</th><th>Transfer</th><th>Total</th></tr></thead><tbody id="costs"></tbody></table></div></div>
+<div class="panel"><h2>Elasticity simulation</h2><span id="sim-label" class="pill"></span>
+<p class="muted">Active and required instances against fixed peak provisioning.</p>
+<div id="chart" class="chart"></div><div class="legend"><span><i class="active-key"></i>Active</span><span><i class="needed-key"></i>Required</span><span><i class="fixed-key"></i>Fixed peak</span></div>
+<div id="metrics" class="metrics"></div><p id="breaches" class="notice"></p></div>
+<div class="panel"><h2>Cost planning insights</h2><div id="insights"></div></div>
+<div class="panel"><h2>Scenario workspace</h2><p class="muted">Save estimates and compare any two scenario IDs.</p>
+<div class="actions"><button id="save" class="primary">Save scenario</button><button id="print">Print report / Save PDF</button></div>
+<p id="save-status" role="status" class="status"></p>
+<label>Scenario ID<input id="sid" placeholder="Paste a saved ID"></label><button id="load">Load scenario</button>
+<hr><h3>Compare scenarios</h3><div class="two"><label>First ID<input id="compare-a"></label><label>Second ID<input id="compare-b"></label></div>
+<button id="compare">Compare</button><div id="comparison" class="table-wrap"></div></div>
+</section></div></section>
+<section id="rules-page" class="panel" hidden><span class="eyebrow">Decision guide</span><h1>How we decide</h1>
+<div id="rules-content"></div><a class="button" href="/">Back to planner</a></section>
+</main><footer>CloudWise · ABES Cloud Lab · Academic simulation</footer>
+</body></html>
